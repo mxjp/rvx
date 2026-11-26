@@ -2042,48 +2042,6 @@ await suite("signals", async () => {
 
 			assertEvents(events, []);
 		});
-	});
-
-	await suite("tracking", async () => {
-		await test("inert", () => {
-			strictEqual(isTracking(), false);
-			untrack(() => {
-				strictEqual(isTracking(), false);
-			});
-		});
-
-		await test("watch", () => {
-			const events: unknown[] = [];
-			const a = $(0);
-			const b = $(0);
-			leak(() => watch(() => {
-				strictEqual(isTracking(), true);
-				const result = a.value + untrack(() => {
-					strictEqual(isTracking(), false);
-					return b.value;
-				});
-				strictEqual(isTracking(), true);
-				return result;
-			}, value => {
-				events.push(value);
-			}));
-			assertEvents(events, [0]);
-			a.value++;
-			assertEvents(events, []);
-			dispatch();
-			assertEvents(events, [1]);
-			b.value++;
-			assertEvents(events, []);
-			dispatch();
-			assertEvents(events, []);
-			a.value++;
-			assertEvents(events, []);
-			dispatch();
-			assertEvents(events, [3]);
-		});
-	});
-
-	await suite("computed", async () => {
 		await test("watch", () => {
 			const events: unknown[] = [];
 			const signal = $(1);
@@ -2288,6 +2246,45 @@ await suite("signals", async () => {
 			assertEvents(events, []);
 
 			signal.value = 3;
+			dispatch();
+			assertEvents(events, [3]);
+		});
+	});
+
+	await suite("tracking", async () => {
+		await test("inert", () => {
+			strictEqual(isTracking(), false);
+			untrack(() => {
+				strictEqual(isTracking(), false);
+			});
+		});
+
+		await test("watch", () => {
+			const events: unknown[] = [];
+			const a = $(0);
+			const b = $(0);
+			leak(() => watch(() => {
+				strictEqual(isTracking(), true);
+				const result = a.value + untrack(() => {
+					strictEqual(isTracking(), false);
+					return b.value;
+				});
+				strictEqual(isTracking(), true);
+				return result;
+			}, value => {
+				events.push(value);
+			}));
+			assertEvents(events, [0]);
+			a.value++;
+			assertEvents(events, []);
+			dispatch();
+			assertEvents(events, [1]);
+			b.value++;
+			assertEvents(events, []);
+			dispatch();
+			assertEvents(events, []);
+			a.value++;
+			assertEvents(events, []);
 			dispatch();
 			assertEvents(events, [3]);
 		});
