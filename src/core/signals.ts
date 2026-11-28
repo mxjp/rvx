@@ -546,12 +546,19 @@ export function watch<T>(expr: Expression<T>, effect?: (value: NoInfer<T>) => vo
 		let dispose: TeardownHook = NOOP;
 		const deps: Dependency<unknown, unknown>[] = [];
 
-		const invalidate = () => schedule(() => {
-			if (deps.some(_isStale)) {
-				unsubscribe();
-				run();
+		let scheduled = false;
+		const invalidate = () => {
+			if (!scheduled) {
+				scheduled = true;
+				schedule(() => {
+					scheduled = false;
+					if (deps.some(_isStale)) {
+						unsubscribe();
+						run();
+					}
+				});
 			}
-		});
+		};
 
 		const unsubscribe = () => {
 			deps.forEach(d => d.o.u(invalidate));
