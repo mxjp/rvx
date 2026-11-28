@@ -33,17 +33,12 @@ interface Observable<T, S> {
  */
 interface Dependency<T, S> {
 	/** The target observable */
-	o: Observable<T, S>;
+	readonly o: Observable<T, S>;
 	/** The last accessed state */
-	s: S;
+	readonly s: S;
 }
 
 const _isStale = <T, S>(dep: Dependency<T, S>) => !dep.o.e.e(dep.s, dep.o.p());
-
-const _toDep = <T, S>(observable: Observable<T, S>): Dependency<T, S> => ({
-	o: observable,
-	s: observable.e.s(observable.p()),
-});
 
 const _isReactive = (expr: Expression<unknown>): boolean => expr instanceof Signal || typeof expr === "function";
 
@@ -54,7 +49,7 @@ interface AccessFrame {
 	/**
 	 * @param observable The observable that is being accessed.
 	 */
-	(observable: Observable<any, any>): void;
+	(dep: Dependency<any, any>): void;
 }
 
 const TEARDOWN_FRAME_THROW: TeardownFrame = {
@@ -316,7 +311,11 @@ export class Signal<T> {
 	 * Manually access this signal.
 	 */
 	access(): void {
-		ACCESS_FRAME?.(this.#observable);
+		const observable = this.#observable;
+		ACCESS_FRAME?.({
+			o: observable,
+			s: observable.e.s(this.inert),
+		});
 	}
 
 	/**
@@ -565,9 +564,9 @@ export function watch<T>(expr: Expression<T>, effect?: (value: NoInfer<T>) => vo
 			unsubscribe();
 		});
 
-		const access: AccessFrame = observable => {
-			deps.push(_toDep(observable));
-			observable.s(invalidate);
+		const access: AccessFrame = dep => {
+			deps.push(dep);
+			dep.o.s(invalidate);
 		};
 
 		let running = false;
@@ -746,8 +745,8 @@ export function computed<T>(expr: Expression<T>, eq: StateEq<NoInfer<T>, any> = 
 	let stale = true;
 	let updating = false;
 
-	const access: AccessFrame = observable => {
-		deps.push(_toDep(observable));
+	const access: AccessFrame = dep => {
+		deps.push(dep);
 	};
 
 	const effects = new Set<Effect>();
@@ -804,7 +803,10 @@ export function computed<T>(expr: Expression<T>, eq: StateEq<NoInfer<T>, any> = 
 
 	return () => {
 		const value = observable.p();
-		ACCESS_FRAME?.(observable);
+		ACCESS_FRAME?.({
+			o: observable,
+			s: observable.e.s(value),
+		});
 		return value;
 	};
 }
@@ -1021,9 +1023,9 @@ export function trigger(callback: () => void): TriggerPipe {
 		}
 	});
 
-	const access: AccessFrame = observable => {
-		deps.push(_toDep(observable));
-		observable.s(effect);
+	const access: AccessFrame = dep => {
+		deps.push(dep);
+		dep.o.s(effect);
 	};
 
 	return <T>(expr?: Expression<T>) => {
@@ -1033,9 +1035,9 @@ export function trigger(callback: () => void): TriggerPipe {
 			if (!parent) {
 				ACCESS_FRAME = access;
 			} else {
-				ACCESS_FRAME = observable => {
-					access(observable);
-					parent?.(observable);
+				ACCESS_FRAME = dep => {
+					access(dep);
+					parent?.(dep);
 				};
 			}
 			return get(expr);
