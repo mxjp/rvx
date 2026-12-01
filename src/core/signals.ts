@@ -26,6 +26,8 @@ interface Observable<T, S> {
 	u(effect: Effect): void;
 	/** pull update */
 	p(): T;
+	/** called later after unsubscribing to drop internal resources */
+	d(): void;
 }
 
 /**
@@ -263,6 +265,7 @@ export class Signal<T> {
 			s: effect => this.#effects.add(effect),
 			u: effect => this.#effects.delete(effect),
 			p: () => this.inert,
+			d: NOOP,
 		};
 	}
 
@@ -544,7 +547,7 @@ export function watch<T>(expr: Expression<T>, effect?: (value: NoInfer<T>) => vo
 	if (_isReactive(expr)) {
 		let disposed = false;
 		let dispose: TeardownHook = NOOP;
-		const deps: Dependency<unknown, unknown>[] = [];
+		let deps: Dependency<unknown, unknown>[] = [];
 
 		let scheduled = false;
 		const invalidate = () => {
@@ -553,22 +556,27 @@ export function watch<T>(expr: Expression<T>, effect?: (value: NoInfer<T>) => vo
 				schedule(() => {
 					scheduled = false;
 					if (deps.some(_isStale)) {
-						unsubscribe();
+						const drop = deps;
+						_scheduleDrop(() => drop.forEach(d => d.o.d()));
+
+						deps.forEach(d => d.o.u(invalidate));
+						deps = [];
+
 						run();
 					}
 				});
 			}
 		};
 
-		const unsubscribe = () => {
-			deps.forEach(d => d.o.u(invalidate));
-			deps.length = 0;
-		};
-
 		teardown(() => {
 			disposed = true;
 			dispose();
-			unsubscribe();
+
+			deps.forEach(d => {
+				d.o.u(invalidate);
+				d.o.d();
+			});
+			deps = [];
 		});
 
 		const access: AccessFrame = dep => {
@@ -576,8 +584,6 @@ export function watch<T>(expr: Expression<T>, effect?: (value: NoInfer<T>) => vo
 			dep.o.s(invalidate);
 		};
 
-		let running = false;
-		let stale = false;
 		const exec = Context.bind(() => {
 			if (!disposed) {
 				dispose();
@@ -594,6 +600,9 @@ export function watch<T>(expr: Expression<T>, effect?: (value: NoInfer<T>) => vo
 				});
 			}
 		});
+
+		let running = false;
+		let stale = false;
 		const run = () => {
 			if (running) {
 				stale = true;
@@ -618,7 +627,11 @@ export function watch<T>(expr: Expression<T>, effect?: (value: NoInfer<T>) => vo
 
 const EFFECTS: Effect[] = [];
 let EFFECTS_OFFSET = 0;
-let EFFECTS_SCHEDULED = false;
+
+const DROP: Effect[] = [];
+let DROP_OFFSET = 0;
+
+let DISPATCH_SCHEDULED = false;
 
 function _dispatch(): void {
 	while (EFFECTS_OFFSET < EFFECTS.length) {
@@ -630,6 +643,12 @@ function _dispatch(): void {
 	}
 	EFFECTS.length = 0;
 	EFFECTS_OFFSET = 0;
+
+	while (DROP_OFFSET < DROP.length) {
+		DROP[DROP_OFFSET++]();
+	}
+	DROP.length = 0;
+	DROP_OFFSET = 0;
 }
 
 export function dispatch(): void {
@@ -638,13 +657,22 @@ export function dispatch(): void {
 
 export function schedule(effect: Effect): void {
 	EFFECTS.push(effect);
-	if (!EFFECTS_SCHEDULED) {
-		EFFECTS_SCHEDULED = true;
+	_scheduleDispatch();
+}
+
+function _scheduleDispatch() {
+	if (!DISPATCH_SCHEDULED) {
+		DISPATCH_SCHEDULED = true;
 		queueMicrotask(() => {
 			_dispatch();
-			EFFECTS_SCHEDULED = false;
+			DISPATCH_SCHEDULED = false;
 		})
 	}
+}
+
+function _scheduleDrop(effect: Effect) {
+	DROP.push(effect);
+	_scheduleDispatch();
 }
 
 /**
@@ -746,14 +774,21 @@ export function computed<T>(expr: Expression<T>, eq: StateEq<NoInfer<T>, any> = 
 		return () => expr as T;
 	}
 
+	const drop = new Set<Observable<unknown, unknown>>();
 	const deps: Dependency<unknown, unknown>[] = [];
 
 	let value!: T;
 	let stale = true;
 	let updating = false;
+	let active = false;
 
 	const access: AccessFrame = dep => {
+		drop.delete(dep.o);
 		deps.push(dep);
+
+		if (active) {
+			dep.o.s(proxy);
+		}
 	};
 
 	const effects = new Set<Effect>();
@@ -762,16 +797,14 @@ export function computed<T>(expr: Expression<T>, eq: StateEq<NoInfer<T>, any> = 
 	const observable: Observable<T, unknown> = {
 		e: eq,
 		s: effect => {
-			const prev = effects.size;
 			effects.add(effect);
-			if (!prev) {
+			if (!active) {
+				active = true;
 				deps.forEach(d => d.o.s(proxy));
 			}
 		},
 		u: effect => {
-			if (effects.delete(effect) && !effects.size) {
-				deps.forEach(d => d.o.u(proxy));
-			}
+			effects.delete(effect);
 		},
 		p: Context.bind(() => {
 			if (updating) {
@@ -782,10 +815,12 @@ export function computed<T>(expr: Expression<T>, eq: StateEq<NoInfer<T>, any> = 
 				updating = true;
 				if (stale || deps.some(_isStale)) {
 					stale = true;
-					if (effects.size) {
-						deps.forEach(d => d.o.u(proxy));
+
+					if (active) {
+						deps.forEach(d => drop.add(d.o));
 					}
 					deps.length = 0;
+
 					const accessParent = ACCESS_FRAME;
 					const teardownParent = TEARDOWN_FRAME;
 					try {
@@ -796,9 +831,6 @@ export function computed<T>(expr: Expression<T>, eq: StateEq<NoInfer<T>, any> = 
 					} finally {
 						ACCESS_FRAME = accessParent;
 						TEARDOWN_FRAME = teardownParent;
-						if (effects.size) {
-							deps.forEach(d => d.o.s(proxy));
-						}
 					}
 				}
 				return value;
@@ -806,6 +838,23 @@ export function computed<T>(expr: Expression<T>, eq: StateEq<NoInfer<T>, any> = 
 				updating = false;
 			}
 		}),
+		d: () => {
+			if (active && !effects.size) {
+				active = false;
+
+				deps.forEach(d => {
+					d.o.u(proxy);
+					d.o.d();
+				});
+
+				drop.forEach(o => {
+					o.u(proxy);
+					o.d();
+				});
+
+				drop.clear();
+			}
+		},
 	};
 
 	return () => {
