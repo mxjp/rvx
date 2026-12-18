@@ -781,6 +781,7 @@ export function computed<T>(expr: Expression<T>, eq: StateEq<NoInfer<T>, any> = 
 	let stale = true;
 	let updating = false;
 	let active = false;
+	let notified = false;
 
 	const access: AccessFrame = dep => {
 		drop.delete(dep.o);
@@ -792,7 +793,10 @@ export function computed<T>(expr: Expression<T>, eq: StateEq<NoInfer<T>, any> = 
 	};
 
 	const effects = new Set<Effect>();
-	const proxy = () => effects.forEach(e => e());
+	const proxy = () => {
+		notified = true;
+		effects.forEach(e => e());
+	};
 
 	const observable: Observable<T, unknown> = {
 		e: eq,
@@ -813,24 +817,29 @@ export function computed<T>(expr: Expression<T>, eq: StateEq<NoInfer<T>, any> = 
 			}
 			try {
 				updating = true;
-				if (stale || deps.some(_isStale)) {
-					stale = true;
+				if (stale || (!active || notified)) {
+					// TODO: Reset to previous value if deps check throws:
+					notified = false;
 
-					if (active) {
-						deps.forEach(d => drop.add(d.o));
-					}
-					deps.length = 0;
+					if (stale || deps.some(_isStale)) {
+						stale = true;
 
-					const accessParent = ACCESS_FRAME;
-					const teardownParent = TEARDOWN_FRAME;
-					try {
-						ACCESS_FRAME = access;
-						TEARDOWN_FRAME = TEARDOWN_FRAME_THROW;
-						value = get(expr);
-						stale = false;
-					} finally {
-						ACCESS_FRAME = accessParent;
-						TEARDOWN_FRAME = teardownParent;
+						if (active) {
+							deps.forEach(d => drop.add(d.o));
+						}
+						deps.length = 0;
+
+						const accessParent = ACCESS_FRAME;
+						const teardownParent = TEARDOWN_FRAME;
+						try {
+							ACCESS_FRAME = access;
+							TEARDOWN_FRAME = TEARDOWN_FRAME_THROW;
+							value = get(expr);
+							stale = false;
+						} finally {
+							ACCESS_FRAME = accessParent;
+							TEARDOWN_FRAME = teardownParent;
+						}
 					}
 				}
 				return value;
@@ -841,6 +850,7 @@ export function computed<T>(expr: Expression<T>, eq: StateEq<NoInfer<T>, any> = 
 		d: () => {
 			if (active && !effects.size) {
 				active = false;
+				notified = false;
 
 				deps.forEach(d => {
 					d.o.u(proxy);
