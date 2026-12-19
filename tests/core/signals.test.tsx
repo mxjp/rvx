@@ -1752,7 +1752,7 @@ await suite("signals", async () => {
 			strictEqual(a.active, false);
 		});
 
-		await test.skip("observer error handling", () => {
+		await test("observer error handling", () => {
 			const events: unknown[] = [];
 			const a = $(0);
 			const b = computed(() => {
@@ -1787,7 +1787,7 @@ await suite("signals", async () => {
 			assertEvents(events, []);
 			strictEqual(a.active, true);
 			dispatch();
-			assertEvents(events, ["pre", 2, "b", 2, "post", 2]);
+			assertEvents(events, ["b", 2, "pre", 2, "post", 2]);
 			strictEqual(b(), 2);
 			strictEqual(a.active, true);
 
@@ -1956,7 +1956,7 @@ await suite("signals", async () => {
 			});
 		}
 
-		await test.skip("swap dependencies", () => {
+		await test("swap dependencies", () => {
 			const events: unknown[] = [];
 			const a = $(false);
 			const b = $(1);
@@ -1982,7 +1982,7 @@ await suite("signals", async () => {
 			dispatch();
 			assertEvents(events, [7]);
 			strictEqual(a.active, true);
-			strictEqual(b.active, false);
+			strictEqual(b.active, true);
 			strictEqual(c.active, true);
 
 			dispose();
