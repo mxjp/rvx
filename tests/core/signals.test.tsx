@@ -2247,6 +2247,84 @@ await suite("signals", async () => {
 			assertEvents(events, []);
 		});
 
+		await test("trigger before computed observer", () => {
+			const events: unknown[] = [];
+			const signal = $(1);
+			const pipe = leak(() => trigger(() => events.push("t")));
+			strictEqual(pipe(signal), 1);
+
+			const c = leak(() => computed(() => {
+				events.push("c");
+				return signal.value + 1;
+			}));
+			leak(() => watch(c, () => events.push("cw")));
+			assertEvents(events, ["c", "cw"]);
+
+			signal.value = 2;
+			dispatch();
+			assertEvents(events, ["t", "c", "cw"]);
+		});
+
+		await test("trigger after computed observer", () => {
+			const events: unknown[] = [];
+			const signal = $(1);
+
+			const c = leak(() => computed(() => {
+				events.push("c");
+				return signal.value + 1;
+			}));
+			leak(() => watch(c, () => events.push("cw")));
+			assertEvents(events, ["c", "cw"]);
+
+			const pipe = leak(() => trigger(() => events.push("t")));
+			strictEqual(pipe(signal), 1);
+
+			signal.value = 2;
+			dispatch();
+			assertEvents(events, ["t", "c", "cw"]);
+		});
+
+		await test("trigger before computed observer (multi signal)", () => {
+			const events: unknown[] = [];
+			const a = $(1);
+			const b = $(1);
+			const pipe = leak(() => trigger(() => events.push("t")));
+			strictEqual(pipe(a), 1);
+
+			const c = leak(() => computed(() => {
+				events.push("c");
+				return a.value + b.value;
+			}));
+			leak(() => watch(c, () => events.push("cw")));
+			assertEvents(events, ["c", "cw"]);
+
+			b.value++;
+			a.value++;
+			dispatch();
+			assertEvents(events, ["t", "c", "cw"]);
+		});
+
+		await test("trigger after computed observer (multi signal)", () => {
+			const events: unknown[] = [];
+			const a = $(1);
+			const b = $(1);
+
+			const c = leak(() => computed(() => {
+				events.push("c");
+				return a.value + b.value;
+			}));
+			leak(() => watch(c, () => events.push("cw")));
+			assertEvents(events, ["c", "cw"]);
+
+			const pipe = leak(() => trigger(() => events.push("t")));
+			strictEqual(pipe(a), 1);
+
+			b.value++;
+			a.value++;
+			dispatch();
+			assertEvents(events, ["t", "c", "cw"]);
+		});
+
 		await test("dispose", () => {
 			const signal = $(1);
 
@@ -2771,7 +2849,7 @@ await suite("signals", async () => {
 			signal.value = 2;
 			assertEvents(events, []);
 			dispatch();
-			assertEvents(events, ["a", "t", "b"]);
+			assertEvents(events, ["t", "a", "b"]);
 			signal.value = 3;
 			assertEvents(events, []);
 			dispatch();
@@ -2807,11 +2885,11 @@ await suite("signals", async () => {
 			signal.value = 2;
 			assertEvents(events, []);
 			dispatch();
-			assertEvents(events, ["a", "b", "t"]);
+			assertEvents(events, ["t", "b", "a"]);
 			signal.value = 3;
 			assertEvents(events, []);
 			dispatch();
-			assertEvents(events, ["a", "b"]);
+			assertEvents(events, ["b", "a"]);
 		});
 
 		await test("nested update order", () => {
@@ -2978,6 +3056,29 @@ await suite("signals", async () => {
 			assertEvents(events, ["t", 4]);
 		});
 
+		await test("nested + batch, early access", () => {
+			const events: unknown[] = [];
+			const signal = $(1);
+			const pipe = leak(() => trigger(() => events.push("t")));
+			leak(() => watch(() => {
+				const value = signal.value;
+				strictEqual(pipe(() => signal.value), value);
+				return value;
+			}, value => {
+				events.push(value);
+			}));
+			assertEvents(events, [1]);
+			signal.value = 2;
+			assertEvents(events, []);
+			dispatch();
+			assertEvents(events, ["t", 2]);
+			signal.value = 3;
+			signal.value = 4;
+			assertEvents(events, []);
+			dispatch();
+			assertEvents(events, ["t", 4]);
+		});
+
 		await test("external untrack", () => {
 			const events: unknown[] = [];
 			const signal = $obj();
@@ -3057,7 +3158,7 @@ await suite("signals", async () => {
 			assertEvents(events, ["outer", "inner"]);
 		});
 
-		await test("callback side effect", () => {
+		await test("callback side effect, deferred dispatch", () => {
 			const events: unknown[] = [];
 			const signal = $(1);
 			const pipe = leak(() => trigger(() => {
@@ -3074,6 +3175,44 @@ await suite("signals", async () => {
 			assertEvents(events, []);
 			dispatch();
 			assertEvents(events, ["t:2"]);
+		});
+
+		await test("callback side effect, dispatch reentry", () => {
+			const events: unknown[] = [];
+			const s = $(1);
+			const t = $(1);
+			leak(() => watch(t, () => events.push("b")));
+			const pipe = leak(() => trigger(() => events.push("t")));
+			strictEqual(pipe(t), 1);
+			leak(() => watch(s, value => {
+				if (value === 2) {
+					events.push("a");
+					t.value++;
+					dispatch();
+				}
+			}));
+			assertEvents(events, ["b"]);
+			s.value = 2;
+			dispatch();
+			assertEvents(events, ["a", "t", "b"]);
+		});
+
+		await test("callback side effect, watch reentry", () => {
+			const events: unknown[] = [];
+			const s = $(1);
+			const pipe = leak(() => trigger(() => {
+				events.push("t");
+				s.value++;
+				dispatch();
+			}));
+			leak(() => watch(s, value => {
+				events.push(`w${value}`);
+				strictEqual(pipe(() => s.value), value);
+			}));
+			assertEvents(events, ["w1"]);
+			s.value = 2;
+			dispatch();
+			assertEvents(events, ["t", "w3"]);
 		});
 
 		await test("callback re-entry", () => {

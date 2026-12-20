@@ -627,6 +627,7 @@ export function watch<T>(expr: Expression<T>, effect?: (value: NoInfer<T>) => vo
 
 const EFFECTS: Effect[] = [];
 let EFFECTS_OFFSET = 0;
+let EFFECTS_PRIORITY = 0;
 
 const DROP: Effect[] = [];
 let DROP_OFFSET = 0;
@@ -643,6 +644,7 @@ function _dispatch(): void {
 	}
 	EFFECTS.length = 0;
 	EFFECTS_OFFSET = 0;
+	EFFECTS_PRIORITY = 0;
 
 	while (DROP_OFFSET < DROP.length) {
 		DROP[DROP_OFFSET++]();
@@ -657,6 +659,15 @@ export function dispatch(): void {
 
 export function schedule(effect: Effect): void {
 	EFFECTS.push(effect);
+	_scheduleDispatch();
+}
+
+function _schedulePriority(effect: Effect): void {
+	EFFECTS_PRIORITY = EFFECTS_PRIORITY > EFFECTS_OFFSET ? EFFECTS_PRIORITY : EFFECTS_OFFSET;
+	if (EFFECTS_PRIORITY < EFFECTS.length) {
+		EFFECTS.push(EFFECTS[EFFECTS_PRIORITY]);
+	}
+	EFFECTS[EFFECTS_PRIORITY++] = effect;
 	_scheduleDispatch();
 }
 
@@ -1074,6 +1085,7 @@ export interface TriggerPipe {
  */
 export function trigger(callback: () => void): TriggerPipe {
 	const deps: Dependency<unknown, unknown>[] = [];
+	let scheduled = false;
 
 	const clear = () => {
 		deps.forEach(d => d.o.u(effect));
@@ -1082,12 +1094,18 @@ export function trigger(callback: () => void): TriggerPipe {
 
 	teardown(clear);
 
-	const effect: Effect = () => schedule(() => {
-		if (deps.some(_isStale)) {
-			clear();
-			Context.bind(callback)();
+	const effect: Effect = () => {
+		if (!scheduled) {
+			scheduled = true;
+			_schedulePriority(() => {
+				scheduled = false;
+				if (deps.some(_isStale)) {
+					clear();
+					Context.bind(callback)();
+				}
+			});
 		}
-	});
+	};
 
 	const access: AccessFrame = dep => {
 		deps.push(dep);
