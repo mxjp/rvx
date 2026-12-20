@@ -202,6 +202,44 @@ await suite("dom/model", async () => {
 			]);
 		});
 
+		await test("insert node before null", () => {
+			const parent = new Node();
+			const a = new Node();
+			strictEqual(parent.insertBefore(a, null), a);
+			assertRoot(parent, [
+				{ is: a },
+			]);
+			const b = new Node();
+			strictEqual(parent.insertBefore(b, null), b);
+			assertRoot(parent, [
+				{ is: a },
+				{ is: b },
+			]);
+			strictEqual(parent.insertBefore(a, null), a);
+			assertRoot(parent, [
+				{ is: b },
+				{ is: a },
+			]);
+		});
+
+		await test("insert fragment before null", () => {
+			const parent = new Node();
+			const a = new Node();
+			parent.appendChild(a);
+			const b = new Node();
+			const c = new Node();
+			const fragment = new DocumentFragment();
+			fragment.appendChild(b);
+			fragment.appendChild(c);
+			strictEqual(parent.insertBefore(fragment, null), fragment);
+			assertRoot(parent, [
+				{ is: a },
+				{ is: b },
+				{ is: c },
+			]);
+			assertRoot(fragment, []);
+		});
+
 		await suite("insert node before itself", async () => {
 			await test("single node", () => {
 				const parent = new Node();

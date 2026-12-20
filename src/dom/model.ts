@@ -267,7 +267,10 @@ export class Node extends EventTarget {
 		return node;
 	}
 
-	insertBefore(node: Node, ref: Node): Node {
+	insertBefore(node: Node, ref: Node | null): Node {
+		if (ref === null) {
+			return this.appendChild(node);
+		}
 		if (ref.#parent !== this) {
 			throw new Error("ref must be a child of this node");
 		}
