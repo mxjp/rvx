@@ -127,7 +127,7 @@ export async function handleExplicitRejections(fn: () => Promise<void>): Promise
 	return errors;
 }
 
-export function causesRejection(fn: () => void, test: (error: unknown) => boolean) {
+export function causesRejection(fn: () => void, test: (error: unknown) => boolean, count = 1) {
 	const errors: unknown[] = [];
 	const originalReject = Promise.reject;
 	Promise.reject = function (error: unknown): any {
@@ -138,7 +138,7 @@ export function causesRejection(fn: () => void, test: (error: unknown) => boolea
 	} finally {
 		Promise.reject = originalReject;
 	}
-	deepStrictEqual(errors.map(test), [true]);
+	deepStrictEqual(errors.map(test), Array(count).fill(true));
 }
 
 export function computeMapArrayDiffEvents(prev: number[], next: number[]) {

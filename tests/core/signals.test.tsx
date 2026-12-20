@@ -1752,6 +1752,27 @@ await suite("signals", async () => {
 			strictEqual(a.active, false);
 		});
 
+		await test("inert rethrow", () => {
+			const events: unknown[] = [];
+			const a = $(1);
+			const c = computed(() => {
+				events.push("compute");
+				if (a.value === 1) {
+					throw new Error("test");
+				}
+				return a.value;
+			});
+
+			throws(c, withMsg("test"));
+			assertEvents(events, ["compute"]);
+			throws(c, withMsg("test"));
+			assertEvents(events, ["compute"]);
+
+			a.value = 2;
+			strictEqual(c(), 2);
+			assertEvents(events, ["compute"]);
+		});
+
 		await test("observer error handling", () => {
 			const events: unknown[] = [];
 			const a = $(0);
@@ -1798,6 +1819,41 @@ await suite("signals", async () => {
 			assertEvents(events, ["pre", 1, "post", 1]);
 			strictEqual(a.value, 1);
 			strictEqual(a.active, true);
+		});
+
+		await test("observer error handling (multiple observers)", () => {
+			const events: unknown[] = [];
+			const a = $(0);
+			const c = computed(() => {
+				events.push("c");
+				if (a.value === 1) {
+					throw new Error("test");
+				}
+				return a.value;
+			});
+
+			const disposeX = capture(() => {
+				watch(c, value => events.push(`x${value}`));
+			});
+			const disposeY = capture(() => {
+				watch(c, value => events.push(`y${value}`));
+			});
+			assertEvents(events, ["c", "x0", "y0"]);
+
+			a.value = 1;
+			causesRejection(dispatch, withMsg("test"), 2);
+			assertEvents(events, ["c", "c"]);
+			strictEqual(a.active, true);
+
+			a.value = 2;
+			dispatch();
+			assertEvents(events, ["c", "x2", "y2"]);
+			strictEqual(a.active, true);
+
+			disposeX();
+			strictEqual(a.active, true);
+			disposeY();
+			strictEqual(a.active, false);
 		});
 
 		await test("lifecycle", () => {
@@ -1985,6 +2041,20 @@ await suite("signals", async () => {
 			strictEqual(b.active, true);
 			strictEqual(c.active, true);
 
+			b.value++;
+			assertEvents(events, []);
+			dispatch();
+			strictEqual(b.active, true);
+			assertEvents(events, []);
+
+			a.value = false;
+			assertEvents(events, []);
+			dispatch();
+			assertEvents(events, [3]);
+			strictEqual(a.active, true);
+			strictEqual(b.active, true);
+			strictEqual(c.active, true);
+
 			dispose();
 			strictEqual(a.active, false);
 			strictEqual(b.active, false);
@@ -1996,6 +2066,85 @@ await suite("signals", async () => {
 			strictEqual(c.active, false);
 
 			assertEvents(events, []);
+		});
+
+		await test("duplicate access", () => {
+			const events: unknown[] = [];
+			const a = $(1);
+			const b = $(10);
+			const c = computed(() => {
+				events.push("compute");
+				return a.value ? b.value + a.value + a.value : b.value + b.value;
+			});
+
+			const dispose = capture(() => {
+				watch(c, value => events.push(value));
+			});
+			assertEvents(events, ["compute", 12]);
+
+			a.value = 2;
+			dispatch();
+			assertEvents(events, ["compute", 14]);
+
+			a.value = 0;
+			dispatch();
+			assertEvents(events, ["compute", 20]);
+
+			b.value = 8;
+			dispatch();
+			assertEvents(events, ["compute", 16]);
+
+			a.value = 3;
+			dispatch();
+			assertEvents(events, ["compute", 14]);
+
+			dispose();
+			dispatch();
+			strictEqual(a.active, false);
+			strictEqual(b.active, false);
+		});
+
+		await test("nested computed drop", () => {
+			const events: unknown[] = [];
+			const a = $(true);
+			const b = $(1);
+			const inner = computed(() => {
+				events.push("inner");
+				return b.value + 1;
+			});
+			const outer = computed(() => {
+				events.push("outer");
+				return a.value ? inner() : 0;
+			});
+
+			const dispose = capture(() => {
+				watch(outer, value => events.push(value));
+			});
+			assertEvents(events, ["outer", "inner", 2]);
+			strictEqual(b.active, true);
+
+			a.value = false;
+			dispatch();
+			assertEvents(events, ["outer", 0]);
+			strictEqual(b.active, true);
+
+			b.value = 3;
+			dispatch();
+			assertEvents(events, []);
+			strictEqual(b.active, true);
+
+			a.value = true;
+			dispatch();
+			assertEvents(events, ["outer", "inner", 4]);
+			strictEqual(b.active, true);
+
+			b.value = 5;
+			dispatch();
+			assertEvents(events, ["inner", "outer", 6]);
+
+			dispose();
+			dispatch();
+			strictEqual(b.active, false);
 		});
 
 		await test("batch behavior", () => {
@@ -2042,6 +2191,7 @@ await suite("signals", async () => {
 
 			assertEvents(events, []);
 		});
+
 		await test("watch", () => {
 			const events: unknown[] = [];
 			const signal = $(1);
@@ -2073,6 +2223,30 @@ await suite("signals", async () => {
 			assertEvents(events, ["e"]);
 		});
 
+		await test("unchanged notify", () => {
+			const events: unknown[] = [];
+			const a = $(1);
+			const c = computed(() => {
+				events.push("compute");
+				return a.value + 1;
+			});
+
+			leak(() => watch(c, value => events.push(value)));
+			assertEvents(events, ["compute", 2]);
+
+			a.notify();
+			dispatch();
+			assertEvents(events, []);
+			strictEqual(c(), 2);
+			assertEvents(events, []);
+
+			a.value = 2;
+			dispatch();
+			assertEvents(events, ["compute", 3]);
+			strictEqual(c(), 3);
+			assertEvents(events, []);
+		});
+
 		await test("dispose", () => {
 			const signal = $(1);
 
@@ -2094,6 +2268,64 @@ await suite("signals", async () => {
 			dispatch();
 			strictEqual(signal.active, false);
 			strictEqual(fn(), 3);
+		});
+
+		await test("dispose before dispatch", () => {
+			const events: unknown[] = [];
+			const a = $(1);
+			const b = computed(() => {
+				events.push("c");
+				return a.value + 1;
+			});
+
+			const dispose = capture(() => {
+				watch(b, value => events.push(value));
+			});
+			assertEvents(events, ["c", 2]);
+
+			a.value = 2;
+			dispose();
+			strictEqual(a.active, false);
+			dispatch();
+			assertEvents(events, []);
+		});
+
+		await test("reobserve", () => {
+			const events: unknown[] = [];
+			const a = $(1);
+			const c = computed(() => {
+				events.push("compute");
+				return a.value + 1;
+			});
+
+			const disposeA = capture(() => {
+				watch(c, value => events.push(`a${value}`));
+			});
+			assertEvents(events, ["compute", "a2"]);
+
+			a.value = 2;
+			dispatch();
+			assertEvents(events, ["compute", "a3"]);
+
+			disposeA();
+			strictEqual(a.active, false);
+
+			a.value = 4;
+			strictEqual(c(), 5);
+			assertEvents(events, ["compute"]);
+
+			const disposeB = capture(() => {
+				watch(c, value => events.push(`b${value}`));
+			});
+			assertEvents(events, ["b5"]);
+			strictEqual(a.active, true);
+
+			a.value = 6;
+			dispatch();
+			assertEvents(events, ["compute", "b7"]);
+
+			disposeB();
+			strictEqual(a.active, false);
 		});
 
 		await test("mixed observables in same observer", () => {
