@@ -1,5 +1,10 @@
 # Changelog
 
+## 28.3
++ `movable` now guarantees that its instances never emit boundary updates.
++ Fix: `insertBefore` in `rvx/dom` now accepts `null` as the reference node.
++ Fix: `computed` no longer checks its dependencies while active for updates unless it has been notified since the last call.
+
 ## 28.2
 + Add `computedObj`.
 + Add `View.move`.
