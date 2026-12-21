@@ -2,7 +2,6 @@ import { NODE, NodeTarget } from "./element-common.js";
 import { ENV } from "./env.js";
 import { createText } from "./internals/create-text.js";
 import { createMapArrayState, MapArrayFn, MapArrayKeyFn, mapArrayUpdate } from "./internals/map-array.js";
-import { NOOP } from "./internals/noop.js";
 import { $, capture, computed, Expression, get, isolate, Signal, teardown, TeardownHook, watch } from "./signals.js";
 import type { Component, Content, Falsy } from "./types.js";
 import type { Attach, For, Index, Nest, Show } from "./view-jsx.js";
@@ -703,18 +702,14 @@ export function indexEach<T>(each: Expression<Iterable<T>>, component: IndexCont
 export function movable(content: Content): Component<void, View> {
 	const env = ENV.current;
 	const inner = render(content);
-	let dispose: TeardownHook = NOOP;
 	return () => new View((setBoundary, self) => {
-		dispose();
-		dispose = capture(() => {
-			teardown(() => {
-				const removed = createPlaceholder(env);
-				self.parent?.insertBefore(removed, self.first!);
-				self.detach();
-				setBoundary(removed, removed);
-			});
-			adoptBoundary(inner, setBoundary);
-		});
+		const parent = createParent(env);
+		const first = createPlaceholder(env);
+		const last = createPlaceholder(env);
+		parent.appendChild(first);
+		inner.move(parent);
+		parent.appendChild(last);
+		setBoundary(first, last);
 	});
 }
 

@@ -1063,7 +1063,8 @@ await suite("view", async () => {
 			assertViewState(b);
 			strictEqual(viewText(a), "");
 			strictEqual(a.first instanceof ENV.current.Comment, true);
-			strictEqual(a.first, a.last);
+			strictEqual(a.first.nextSibling, a.last);
+			strictEqual(a.last instanceof ENV.current.Comment, true);
 			strictEqual(viewText(b), "inner:1");
 
 			inner.value = 2;
@@ -1084,7 +1085,8 @@ await suite("view", async () => {
 			assertViewState(b);
 			strictEqual(viewText(b), "");
 			strictEqual(b.first instanceof ENV.current.Comment, true);
-			strictEqual(b.first, b.last);
+			strictEqual(b.first.nextSibling, b.last);
+			strictEqual(b.last instanceof ENV.current.Comment, true);
 			notStrictEqual(a.first, b.first);
 
 			const c = component();
