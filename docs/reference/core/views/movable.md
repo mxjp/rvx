@@ -55,4 +55,7 @@ The content is rendered once and reused:
 	]
 	```
 
+!!! info
+	Views produced by this component never update their boundary.
+
 For just keeping content alive and conditionally rendering it in the same place, consider using [`<Attach>`](./attach.md) instead of `movable`.

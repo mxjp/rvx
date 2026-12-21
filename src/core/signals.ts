@@ -653,10 +653,22 @@ function _dispatch(): void {
 	DROP_OFFSET = 0;
 }
 
+/**
+ * Process scheduled effects immediately.
+ *
+ * Calling this during rendering can cause undefined behavior if any view boundary is changed by that.
+ */
 export function dispatch(): void {
 	isolate(_dispatch);
 }
 
+/**
+ * Schedule an effect to be run on the next {@link dispatch}.
+ *
+ * Errors thrown by the effect cause unhandled rejections.
+ *
+ * @param effect The effect to run.
+ */
 export function schedule(effect: Effect): void {
 	EFFECTS.push(effect);
 	_scheduleDispatch();

@@ -687,6 +687,8 @@ export function indexEach<T>(each: Expression<Iterable<T>>, component: IndexCont
 /**
  * Create a component for safely moving or reusing already rendered content.
  *
+ * Views produced by this component never update their boundary.
+ *
  * @example
  * ```tsx
  * const content = movable(<h1>Hello World!</h1>);

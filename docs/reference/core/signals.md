@@ -190,6 +190,9 @@ Updates can be processed immediately by calling `dispatch`:
 	dispatch(); // "Count: 2"
 	```
 
+!!! warning
+	Calling `dispatch` during rendering can cause undefined behavior if any [view boundary](./views/index.md#view-api) is changed by that.
+
 ## `watch`
 Watch an expression until the current lifecycle is disposed.
 
