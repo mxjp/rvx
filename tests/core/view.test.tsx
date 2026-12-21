@@ -1050,17 +1050,28 @@ await suite("view", async () => {
 	});
 
 	await suite("movable", async () => {
+		function captureAssertBoundary(view: View) {
+			const { first, last } = view;
+			return () => {
+				strictEqual(view.first, first);
+				strictEqual(view.last, last);
+			};
+		}
+
 		await test("detached usage", () => {
 			const inner = $(1);
 			const component = leak(() => movable(<>inner:{inner}</>));
 
 			const a = component();
+			const assertBoundaryA = captureAssertBoundary(a);
 			assertViewState(a);
 			strictEqual(viewText(a), "inner:1");
 
 			const b = component();
+			const assertBoundaryB = captureAssertBoundary(b);
 			assertViewState(a);
 			assertViewState(b);
+			assertBoundaryA();
 			strictEqual(viewText(a), "");
 			strictEqual(a.first instanceof ENV.current.Comment, true);
 			strictEqual(a.first.nextSibling, a.last);
@@ -1074,9 +1085,12 @@ await suite("view", async () => {
 			strictEqual(viewText(a), "");
 			strictEqual(viewText(b), "inner:2");
 
-			component();
+			const d = component();
+			const assertBoundaryD = captureAssertBoundary(d);
 			assertViewState(a);
 			assertViewState(b);
+			assertBoundaryA();
+			assertBoundaryB();
 
 			inner.value = 3;
 			dispatch();
@@ -1090,26 +1104,37 @@ await suite("view", async () => {
 			notStrictEqual(a.first, b.first);
 
 			const c = component();
+			const assertBoundaryC = captureAssertBoundary(c);
 			assertViewState(a);
 			assertViewState(b);
 			assertViewState(c);
+			assertBoundaryA();
+			assertBoundaryB();
+			assertBoundaryD();
 			strictEqual(text(c.detach()), "inner:3");
 			assertViewState(c);
+			assertBoundaryC();
 		});
 
 		await test("lifecycle", () => {
 			const component = leak(() => movable(<>test</>));
 			let a!: View;
+			let assertBoundary!: () => void;
 			const disposeA = capture(() => {
-				a = render(<>0{component()}1</>);
+				const m = component();
+				assertBoundary = captureAssertBoundary(m);
+				a = render(<>0{m}1</>);
 			});
 			strictEqual(viewText(a), "0test1");
 			disposeA();
+			assertBoundary();
 			component();
 			strictEqual(viewText(a), "01");
+			assertBoundary();
 			const b = leak(() => render(<>2{component()}3</>));
 			strictEqual(viewText(a), "01");
 			strictEqual(viewText(b), "2test3");
+			assertBoundary();
 		});
 	});
 
