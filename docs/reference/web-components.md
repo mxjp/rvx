@@ -41,7 +41,7 @@ To implement a web component, you can extend the `RvxElement` class which takes 
 	```
 
 ## Reflecting Attributes
-The `reflect` function can be used to get a signal that reflects an attribute value.
+The `reflect` method can be used to get a signal that reflects an attribute value.
 
 === "JSX"
 	```jsx

@@ -28,7 +28,7 @@ getSource(trimmed) === value; // true
 ```
 
 ## `getRoot`
-Returns the root source of truth:
+Returns the root source of truth or the target itself if no source has been set:
 
 ```jsx
 const value = $("foo");

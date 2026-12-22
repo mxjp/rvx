@@ -120,7 +120,7 @@ The example below shows a test that asserts that asynchronously loaded content i
 		// Wait for the "<Async>" component to resolve:
 		await asyncCtx.complete();
 
-		const page = querySelector<HTMLElement>(view, ".page");
+		const page = querySelector(view, ".page");
 		assert(page !== null);
 		assert(page.innerText === "Hello World!");
 	});
@@ -134,7 +134,7 @@ You can watch arbitrary [expressions](./core/signals.md#expressions) using the `
 	import { $ } from "rvx";
 	import { watchFor, isPending } from "rvx/async";
 
-	// Wait for a specific signal value:
+	// Wait for an expression to return a truthy result:
 	const count = $(0);
 	setInterval(() => { count.value++ }, 1000);
 	await watchFor(() => count.value > 7);
@@ -151,7 +151,7 @@ You can watch arbitrary [expressions](./core/signals.md#expressions) using the `
 	import { $ } from "./rvx.js";
 	import { watchFor, isPending } from "./rvx.async.js";
 
-	// Wait for a specific signal value:
+	// Wait for an expression to return a truthy result:
 	const count = $(0);
 	setInterval(() => { count.value++ }, 1000);
 	await watchFor(() => count.value > 7);

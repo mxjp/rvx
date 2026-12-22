@@ -54,7 +54,7 @@ The `rejected` and `pending` properties can be used for rendering content when t
 	```
 
 ## Tracking Completion
-To wait for async parts in a specific context to complete, you can use `AsyncContexts`:
+To wait for async parts in a specific context to complete, you can use `AsyncContext`:
 
 === "JSX"
 	```jsx
@@ -96,7 +96,7 @@ When there are multiple async parts in the same place, tracking can be used to h
 
 === "JSX"
 	```jsx
-	import { $, Provide, movable } from "rvx";
+	import { Provide, movable } from "rvx";
 	import { ASYNC, Async, AsyncContext } from "rvx/async";
 
 	const innerCtx = new AsyncContext();
@@ -117,7 +117,7 @@ When there are multiple async parts in the same place, tracking can be used to h
 
 === "No Build"
 	```jsx
-	import { $, movable } from "./rvx.js";
+	import { movable } from "./rvx.js";
 	import { ASYNC, nestAsync, AsyncContext } from "./rvx.async.js";
 
 	const innerCtx = new AsyncContext();

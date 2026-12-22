@@ -146,7 +146,11 @@ Most of the view implementations provided by rvx are returned from component fun
 
 === "No Build"
 	```jsx
-	function ExampleView(props: { message: string }) {
+	/**
+	 * @param {object} props
+	 * @param {string} props.message
+	 */
+	function ExampleView(props) {
 		return new View((setBoundary, self) => {
 			const node = document.createTextNode(props.message);
 			setBoundary(node, node);
@@ -239,7 +243,7 @@ The example below appends an element every time an event is fired:
 	}
 
 	/** @type {Emitter<[string]>} */
-	const messages = new Emitter<[string]>();
+	const messages = new Emitter();
 
 	e("ul").append(
 		LogEvents({ messages: messages.event })

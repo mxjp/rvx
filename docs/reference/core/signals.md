@@ -86,7 +86,7 @@ The equality check can be customized:
 	```jsx
 	import { $, computed, eq } from "rvx";
 
-	const count = $(7, eq((a, b) => a == b));
+	const count = $<number | string>(7, eq((a, b) => a == b));
 
 	// This is now considered the same as 7:
 	count.value = "7";
@@ -578,7 +578,7 @@ You can specify a function to get a custom key for a given value:
 mapArray(someMap, (entry, index) => { ... }, entry => `${entry[0]}/${entry[1]}`);
 ```
 
-Note that updates to anything other than the computed key are ignored.
+Note that the map function only runs for entries with a new computed key. The index is always kept up to date.
 
 ## Immediate Side Effects
 If an update causes recursive side effects, they are processed in sequence.
@@ -660,7 +660,7 @@ Note that [`computed`](#computed) is not an observer itself, but acts as one whi
 
 	=== "No Build"
 		```jsx
-		function showNotification(message: unknown) {
+		function showNotification(message) {
 			const view = mount(
 				document.body,
 				e("div").class("notification").append(
@@ -696,7 +696,7 @@ Note that [`computed`](#computed) is not an observer itself, but acts as one whi
 
 	=== "No Build"
 		```jsx
-		function showNotification(message: unknown) {
+		function showNotification(message) {
 			const dispose = capture(() => {
 				mount(
 					document.body,
