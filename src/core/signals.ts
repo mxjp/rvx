@@ -841,28 +841,33 @@ export function computed<T>(expr: Expression<T>, eq: StateEq<NoInfer<T>, any> = 
 			try {
 				updating = true;
 				if (stale || (!active || notified)) {
-					// TODO: Reset to previous value if deps check throws:
+					const wasNotified = notified;
 					notified = false;
 
-					if (stale || deps.some(_isStale)) {
-						stale = true;
+					try {
+						if (stale || deps.some(_isStale)) {
+							stale = true;
 
-						if (active) {
-							deps.forEach(d => drop.add(d.o));
-						}
-						deps.length = 0;
+							if (active) {
+								deps.forEach(d => drop.add(d.o));
+							}
+							deps.length = 0;
 
-						const accessParent = ACCESS_FRAME;
-						const teardownParent = TEARDOWN_FRAME;
-						try {
-							ACCESS_FRAME = access;
-							TEARDOWN_FRAME = TEARDOWN_FRAME_THROW;
-							value = get(expr);
-							stale = false;
-						} finally {
-							ACCESS_FRAME = accessParent;
-							TEARDOWN_FRAME = teardownParent;
+							const accessParent = ACCESS_FRAME;
+							const teardownParent = TEARDOWN_FRAME;
+							try {
+								ACCESS_FRAME = access;
+								TEARDOWN_FRAME = TEARDOWN_FRAME_THROW;
+								value = get(expr);
+								stale = false;
+							} finally {
+								ACCESS_FRAME = accessParent;
+								TEARDOWN_FRAME = teardownParent;
+							}
 						}
+					} catch (err) {
+						notified = wasNotified;
+						throw err;
 					}
 				}
 				return value;

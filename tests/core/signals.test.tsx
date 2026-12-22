@@ -2496,6 +2496,47 @@ await suite("signals", async () => {
 			strictEqual(fn(), 124);
 		});
 
+		await test("nested error handling", () => {
+			const events: unknown[] = [];
+			const signal = $(42);
+			const inner = computed(() => {
+				events.push("i");
+				if (signal.value === 77) {
+					throw new Error("test");
+				}
+				return signal.value * 2;
+			});
+			const outer = computed(() => {
+				events.push("o");
+				return inner() + 1;
+			});
+
+			strictEqual(signal.active, false);
+			const dispose = capture(() => {
+				watch(outer, value => {
+					events.push(value);
+				});
+			});
+			assertEvents(events, ["o", "i", 85]);
+			strictEqual(signal.active, true);
+
+			signal.value = 77;
+			causesRejection(dispatch, withMsg("test"));
+			assertEvents(events, ["i"]);
+			strictEqual(signal.active, true);
+
+			throws(outer, withMsg("test"));
+			assertEvents(events, ["i"]);
+			strictEqual(signal.active, true);
+
+			signal.value = 50;
+			dispatch();
+			assertEvents(events, ["i", "o", 101]);
+			strictEqual(outer(), 101);
+			strictEqual(signal.active, true);
+			dispose();
+		});
+
 		await test("many observables, many observers", () => {
 			const events: unknown[] = [];
 
