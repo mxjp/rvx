@@ -83,7 +83,7 @@ export type TeardownHook = () => void;
 /**
  * Internal utility to dispose the specified hooks in reverse order.
  */
-function dispose(hooks: TeardownHook[]) {
+function _dispose(hooks: TeardownHook[]) {
 	for (let i = hooks.length - 1; i >= 0; i--) {
 		hooks[i]();
 	}
@@ -105,12 +105,12 @@ export function capture(fn: () => void): TeardownHook {
 		TEARDOWN_FRAME = hooks;
 		fn();
 	} catch (error) {
-		isolate(dispose, hooks);
+		isolate(_dispose, hooks);
 		throw error;
 	} finally {
 		TEARDOWN_FRAME = parent;
 	}
-	return hooks.length === 0 ? NOOP : () => isolate(dispose, hooks);
+	return hooks.length === 0 ? NOOP : () => isolate(_dispose, hooks);
 }
 
 /**
@@ -472,6 +472,27 @@ export type Reactive<T> = Signal<T> | (() => T);
 export type Static<T> = unknown extends T ? never : Exclude<T, Reactive<any>>;
 
 /**
+ * Internal utility to evaluate an expression(-effect pair).
+ */
+function _eval<T>(expr: Expression<T>, access?: AccessFrame, effect?: (value: T) => void, isolateTeardown = false): T {
+	const accessParent = ACCESS_FRAME;
+	const teardownParent = TEARDOWN_FRAME;
+	try {
+		ACCESS_FRAME = access;
+		if (isolateTeardown) {
+			TEARDOWN_FRAME = TEARDOWN_FRAME_THROW;
+		}
+		const value = get(expr);
+		ACCESS_FRAME = undefined;
+		effect?.(value);
+		return value;
+	} finally {
+		ACCESS_FRAME = accessParent;
+		TEARDOWN_FRAME = teardownParent;
+	}
+}
+
+/**
  * Watch an expression until the current lifecycle is disposed.
  *
  * + Both the expression and effect are called at least once immediately.
@@ -588,15 +609,7 @@ export function watch<T>(expr: Expression<T>, effect?: (value: NoInfer<T>) => vo
 			if (!disposed) {
 				dispose();
 				dispose = capture(() => {
-					const parent = ACCESS_FRAME;
-					try {
-						ACCESS_FRAME = access;
-						const value = get(expr);
-						ACCESS_FRAME = undefined;
-						effect?.(value);
-					} finally {
-						ACCESS_FRAME = parent;
-					}
+					_eval(expr, access, effect);
 				});
 			}
 		});
@@ -853,17 +866,8 @@ export function computed<T>(expr: Expression<T>, eq: StateEq<NoInfer<T>, any> = 
 							}
 							deps.length = 0;
 
-							const accessParent = ACCESS_FRAME;
-							const teardownParent = TEARDOWN_FRAME;
-							try {
-								ACCESS_FRAME = access;
-								TEARDOWN_FRAME = TEARDOWN_FRAME_THROW;
-								value = get(expr);
-								stale = false;
-							} finally {
-								ACCESS_FRAME = accessParent;
-								TEARDOWN_FRAME = teardownParent;
-							}
+							value = _eval(expr, access, undefined, true);
+							stale = false;
 						}
 					} catch (err) {
 						notified = wasNotified;
@@ -1054,13 +1058,7 @@ export function untrack<T>(expr: Static<T>): T;
  */
 export function untrack<T>(expr: Expression<T>): T;
 export function untrack<T>(expr: Expression<T>): T {
-	const parent = ACCESS_FRAME;
-	try {
-		ACCESS_FRAME = undefined;
-		return get(expr);
-	} finally {
-		ACCESS_FRAME = parent;
-	}
+	return _eval(expr, undefined);
 }
 
 /**
@@ -1132,19 +1130,10 @@ export function trigger(callback: () => void): TriggerPipe {
 	return <T>(expr?: Expression<T>) => {
 		clear();
 		const parent = ACCESS_FRAME;
-		try {
-			if (!parent) {
-				ACCESS_FRAME = access;
-			} else {
-				ACCESS_FRAME = dep => {
-					access(dep);
-					parent?.(dep);
-				};
-			}
-			return get(expr);
-		} finally {
-			ACCESS_FRAME = parent;
-		}
+		return _eval(expr, dep => {
+			access(dep);
+			parent?.(dep);
+		});
 	};
 }
 

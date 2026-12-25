@@ -1862,6 +1862,17 @@ await suite("signals", async () => {
 			throws(() => a(), withMsg("G5"));
 		});
 
+		await test("lifecycle error handling", () => {
+			const events: unknown[] = [];
+			const dispose = capture(() => {
+				const value = computed(() => teardown(() => {}));
+				throws(value, withMsg("G5"));
+				teardown(() => events.push("outer"));
+			});
+			dispose();
+			assertEvents(events, ["outer"]);
+		});
+
 		await test("context", () => {
 			const events: unknown[] = [];
 			const ctx = new Context(42);
@@ -2610,6 +2621,17 @@ await suite("signals", async () => {
 			});
 		});
 
+		await test("untrack error handling", () => {
+			const signal = $(0);
+			leak(() => watch(() => {
+				throws(() => untrack(() => {
+					throw new Error("test");
+				}), withMsg("test"));
+				strictEqual(isTracking(), true);
+				return signal.value;
+			}));
+		});
+
 		await test("watch", () => {
 			const events: unknown[] = [];
 			const a = $(0);
@@ -3074,6 +3096,18 @@ await suite("signals", async () => {
 			assertEvents(events, ["t"]);
 		});
 
+		await test("nested computed", () => {
+			const events: unknown[] = [];
+			const signal = $(1);
+			const pipe = leak(() => trigger(() => events.push("trigger")));
+			const value = computed(() => pipe(() => signal.value) * 2);
+			leak(() => watch(value, next => events.push(next)));
+			assertEvents(events, [2]);
+			signal.value = 2;
+			dispatch();
+			assertEvents(events, ["trigger", 4]);
+		});
+
 		await test("nested + batch", () => {
 			const events: unknown[] = [];
 			const signal = $(1);
@@ -3118,6 +3152,32 @@ await suite("signals", async () => {
 			assertEvents(events, []);
 			dispatch();
 			assertEvents(events, ["t", 4]);
+		});
+
+		await test("expression error handling (inert)", () => {
+			const signal = $(0);
+			const pipe = leak(() => trigger(() => {}));
+			leak(() => watch(() => {
+				throws(() => pipe(() => {
+					strictEqual(isTracking(), true);
+					throw new Error("test");
+				}), withMsg("test"));
+				strictEqual(isTracking(), true);
+				return signal.value;
+			}));
+		});
+
+		await test("expression error handling (access)", () => {
+			const events: unknown[] = [];
+			const signal = $(0);
+			const pipe = leak(() => trigger(() => events.push("trigger")));
+			throws(() => pipe(() => {
+				signal.access();
+				throw new Error("test");
+			}), withMsg("test"));
+			signal.value++;
+			dispatch();
+			assertEvents(events, ["trigger"]);
 		});
 
 		await test("external untrack", () => {
