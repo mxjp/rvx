@@ -1,0 +1,44 @@
+[project]
+site_name = "rvx!"
+site_url = "https://mxjp.github.io/rvx"
+dev_addr = "localhost:8080"
+repo_url = "https://github.com/mxjp/rvx"
+extra_css = ["stylesheets/extra.css"]
+plugins = [
+	{ privacy = {} },
+	{ search = { enabled = true } },
+]
+
+[project.extra]
+generator = false
+
+[project.theme]
+variant = "modern"
+logo = "assets/logo.svg"
+favicon = "assets/favicon.svg"
+features = [
+	"navigation.indexes",
+	"navigation.instant",
+	"navigation.instant.progress",
+	"navigation.tabs",
+	"tac.follow",
+	"toc.integrate",
+	"content.tabs.link",
+	"content.code.copy",
+]
+
+[project.theme.palette]
+scheme = "slate"
+primary = "black"
+accent = "blue"
+
+[project.markdown_extensions]
+attr_list = {}
+md_in_html = {}
+admonition = {}
+pymdownx.details = {}
+pymdownx.highlight.use_pygments = true
+pymdownx.superfences = {}
+pymdownx.tabbed.alternate_style = true
+pymdownx.tabbed.slugify.object = "pymdownx.slugs.slugify"
+pymdownx.tabbed.slugify.kwds.case = "lower"
