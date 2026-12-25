@@ -2589,6 +2589,50 @@ await suite("signals", async () => {
 			strictEqual(d(), 8);
 		});
 
+		await test("dependency fast path", () => {
+			const events: unknown[] = [];
+			const inputs = [0, 1, 2].map(index => $(index, eq((prev, next) => {
+				events.push(`eq${index}`);
+				return Object.is(prev, next);
+			})));
+
+			const output = computed(() => {
+				let sum = 0;
+				for (const input of inputs) {
+					sum += input.value;
+				}
+				return sum;
+			});
+
+			const dispose = capture(() => {
+				for (let i = 0; i < 3; i++) {
+					watch(output, () => {});
+				}
+			});
+			assertEvents(events, []);
+
+			for (let i = 0; i < inputs.length; i++) {
+				output();
+				dispatch();
+				assertEvents(events, []);
+
+				inputs[i].inert++;
+				inputs[i].notify();
+				assertEvents(events, []);
+
+				dispatch();
+				assertEvents(events, ["eq0", "eq1", "eq2"].slice(0, i + 1));
+			}
+
+			output();
+			dispatch();
+			assertEvents(events, []);
+
+			dispose();
+			output();
+			assertEvents(events, ["eq0", "eq1", "eq2"]);
+		});
+
 		await test("custom eq", () => {
 			const events: unknown[] = [];
 			const signal = $<string | number>(1);
