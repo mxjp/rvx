@@ -20,8 +20,6 @@ export interface MapArrayStateEntry<K, O> {
 export interface MapArrayUpdate<K, I, O> {
 	/** inclusive start index in new state */
 	s: number;
-	/** exclusive end index in new state */
-	e: number;
 	/** previous chunk */
 	p: MapArrayStateEntry<K, O>[];
 	/** next chunk */
@@ -126,7 +124,6 @@ export function mapArrayUpdate<K, I, O>(state: MapArrayStateEntry<K, O>[], rawIn
 
 	return {
 		s: start,
-		e: end,
 		p: prevState,
 		n: nextState,
 	}

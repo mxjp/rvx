@@ -585,7 +585,7 @@ export function forEach<T>(each: Expression<Iterable<T>>, component: ForContentF
 					}
 					prev = view.last;
 				}
-				if (update.e === state.length) {
+				if (update.s + update.n.length === state.length) {
 					setBoundary(undefined, prev);
 				}
 			}
