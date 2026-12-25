@@ -14,9 +14,7 @@ export function appendContent(node: Node, content: Content, env: typeof globalTh
 		return;
 	}
 	if (Array.isArray(content)) {
-		for (let i = 0; i < content.length; i++) {
-			appendContent(node, content[i], env);
-		}
+		content.forEach(item => appendContent(node, item, env));
 	} else if (content instanceof env.Node) {
 		node.appendChild(content);
 	} else if (content instanceof View) {

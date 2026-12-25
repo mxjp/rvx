@@ -14,12 +14,9 @@ function watchStyle(value: StyleValue, handler: StyleHandler): void {
 					if (!self.includes(name)) {
 						self.push(name);
 					}
-					for (let o = i + 1; o < overrides.length; o++) {
-						if (overrides[o].includes(name)) {
-							return;
-						}
+					if (!overrides.some((override, o) => o > i && override.includes(name))) {
+						handler(name, value);
 					}
-					handler(name, value);
 				});
 			}
 		} else if (value) {

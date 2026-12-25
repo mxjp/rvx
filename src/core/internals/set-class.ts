@@ -18,23 +18,16 @@ class ClassBucket {
 		const entries = this.#entries;
 		teardown(() => {
 			const removeQueue = this.#removeQueue;
-			for (let i = 0; i < entries.length; i++) {
-				const entry = entries[i];
-				if (entry.t === token) {
-					if (--entry.c === 0) {
-						entries.splice(i, 1);
-						removeQueue.push(token);
-					}
-					return;
-				}
+			const index = entries.findIndex(e => e.t === token);
+			if (index >= 0 && --entries[index].c === 0) {
+				entries.splice(index, 1);
+				removeQueue.push(token);
 			}
 		});
-		for (let i = 0; i < entries.length; i++) {
-			const entry = entries[i];
-			if (entry.t === token) {
-				entry.c++;
-				return;
-			}
+		const entry = entries.find(e => e.t === token);
+		if (entry) {
+			entry.c++;
+			return;
 		}
 		entries.push({ t: token, c: 1 });
 		this.#addQueue.push(token);
@@ -68,9 +61,7 @@ function watchClass(value: ClassValue, bucket: ClassBucket, flush: boolean): voi
 			bucket.a(value);
 		} else if (value) {
 			if (Array.isArray(value)) {
-				for (let i = 0; i < value.length; i++) {
-					watchClass(value[i], bucket, false);
-				}
+				value.forEach(item => watchClass(item, bucket, false));
 			} else {
 				for (const token in value) {
 					watch(value[token], enable => {

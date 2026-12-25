@@ -571,20 +571,14 @@ export function forEach<T>(each: Expression<Iterable<T>>, component: ForContentF
 					parent = createParent(env);
 					parent.appendChild(first);
 				}
-				for (let i = 0; i < update.p.length; i++) {
-					const entry = update.p[i];
-					if (entry.r) {
-						entry.o.detach();
-					}
-				}
+				update.p.forEach(entry => entry.r && entry.o.detach());
 				let prev = update.s > 0 ? state[update.s - 1].o.last : first;
-				for (let i = 0; i < update.n.length; i++) {
-					const view = update.n[i].o;
+				update.n.forEach(({ o: view }) => {
 					if (prev.nextSibling !== view.first) {
 						view.move(parent, prev.nextSibling);
 					}
 					prev = view.last;
-				}
+				});
 				if (update.s + update.n.length === state.length) {
 					setBoundary(undefined, prev);
 				}
