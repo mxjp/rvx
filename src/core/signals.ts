@@ -1101,13 +1101,17 @@ export interface TriggerPipe {
 export function trigger(callback: () => void): TriggerPipe {
 	const deps: Dependency<unknown, unknown>[] = [];
 	let scheduled = false;
+	let disposed = false;
 
 	const clear = () => {
 		deps.forEach(d => d.o.u(effect));
 		deps.length = 0;
 	};
 
-	teardown(clear);
+	teardown(() => {
+		disposed = true;
+		clear();
+	});
 
 	const effect: Effect = () => {
 		if (!scheduled) {
@@ -1123,11 +1127,16 @@ export function trigger(callback: () => void): TriggerPipe {
 	};
 
 	const access: AccessFrame = dep => {
-		deps.push(dep);
-		dep.o.s(effect);
+		if (!disposed) {
+			deps.push(dep);
+			dep.o.s(effect);
+		}
 	};
 
 	return <T>(expr?: Expression<T>) => {
+		if (disposed) {
+			return get(expr);
+		}
 		clear();
 		const parent = ACCESS_FRAME;
 		return _eval(expr, dep => {

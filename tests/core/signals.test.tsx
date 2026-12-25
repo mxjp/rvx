@@ -2899,6 +2899,34 @@ await suite("signals", async () => {
 			dispatch();
 			assertEvents(events, []);
 			strictEqual(signalB.active, false);
+
+			strictEqual(pipe(() => signalB.value), 3);
+			strictEqual(signalB.active, false);
+
+			signalB.value = 4;
+			dispatch();
+			assertEvents(events, []);
+		});
+
+		await test("dispose in expression", () => {
+			const events: unknown[] = [];
+			const a = $(1);
+			const b = $(2);
+			let pipe!: TriggerPipe;
+			const dispose = capture(() => {
+				pipe = trigger(() => events.push("trigger"));
+			});
+			strictEqual(pipe(() => {
+				const aValue = a.value;
+				dispose();
+				return b.value + aValue;
+			}), 3);
+			strictEqual(a.active, false);
+			strictEqual(b.active, false);
+			a.value++;
+			b.value++;
+			dispatch();
+			assertEvents(events, []);
 		});
 
 		await test("distinct update order, pre+post", () => {
